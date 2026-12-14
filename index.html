@@ -357,11 +357,16 @@
 
     <!-- Últimos Despachos Registrados -->
     <div class="card p-4 space-y-3">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-slate-200">🕒 Últimos Despachos Registrados</h2>
-        <button type="button" onclick="clearSimulated()" class="admin-only hidden px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">
-          Limpiar pruebas
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="clearSimulated()" class="admin-only hidden px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">
+            Limpiar pruebas
+          </button>
+          <button type="button" onclick="clearBadVoxRecords()" class="admin-only hidden px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900/70 text-xs text-red-300 border border-red-800/60">
+            Limpiar VOX mal
+          </button>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
@@ -631,7 +636,6 @@
     function parseRecordTimestamp(rec) {
       var dObj = null;
 
-      // 1) Si tiene timestamp numérico o ISO completo con zona horaria
       var rawTs = rec.ts || rec.timestamp || rec.createdAt || null;
       if (rawTs !== null && rawTs !== undefined && rawTs !== '') {
         var n = Number(rawTs);
@@ -643,7 +647,6 @@
         if (dObj && isNaN(dObj.getTime())) dObj = null;
       }
 
-      // 2) Extraer fecha y hora textual de los campos (o de la clave de Firebase si contiene fecha/hora)
       var rawDate = String(rec.date || rec.fecha || rec.dia || '').trim();
       var rawTime = String(rec.time || rec.hora || '').trim();
       var rawId = String(rec.id || '').trim();
@@ -686,7 +689,6 @@
         }
       }
 
-      // Si tenemos fecha y hora explícitas en el registro, prevalecen exactas en hora local
       if (y !== null && hh !== null) {
         dObj = new Date(y, mo - 1, da, hh, mm, ss);
       } else if (!dObj && y !== null) {
@@ -1371,22 +1373,17 @@
       document.getElementById('operationalRangeLabel').innerText =
         'Jornada operativa: ' + pParts[2] + '/' + pParts[1] + ' 22:00 hs al ' + tParts[2] + '/' + tParts[1] + ' 22:00 hs • Sacoma S.A.';
 
-      // Ventana exacta de tiempo en milisegundos para la jornada seleccionada
       var winStartMs, winEndMs;
       if (selectedShift === 'N') {
-        // Turno Noche: desde las 22:00 del día anterior hasta las 05:59:59.999 del día seleccionado
         winStartMs = new Date(Number(pParts[0]), Number(pParts[1]) - 1, Number(pParts[2]), 22, 0, 0, 0).getTime();
         winEndMs   = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 5, 59, 59, 999).getTime();
       } else if (selectedShift === 'M') {
-        // Turno Mañana: 06:00 a 13:59:59.999 del día seleccionado
         winStartMs = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 6, 0, 0, 0).getTime();
         winEndMs   = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 13, 59, 59, 999).getTime();
       } else if (selectedShift === 'T') {
-        // Turno Tarde: 14:00 a 21:59:59.999 del día seleccionado
         winStartMs = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 14, 0, 0, 0).getTime();
         winEndMs   = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 21, 59, 59, 999).getTime();
       } else {
-        // Jornada Completa: 22:00 del día anterior hasta 21:59:59.999 del día seleccionado
         winStartMs = new Date(Number(pParts[0]), Number(pParts[1]) - 1, Number(pParts[2]), 22, 0, 0, 0).getTime();
         winEndMs   = new Date(Number(tParts[0]), Number(tParts[1]) - 1, Number(tParts[2]), 21, 59, 59, 999).getTime();
       }
@@ -1400,7 +1397,8 @@
           _cleanTime: info.cleanTime
         });
       }).filter(function(r) {
-        return r._ms >= winStartMs && r._ms <= winEndMs;
+        var l = Number(r.liters) || 0;
+        return r._ms >= winStartMs && r._ms <= winEndMs && l > 0 && l <= 1000;
       });
 
       var totalLiters = filtered.reduce(function(acc, r) { return acc + (Number(r.liters) || 0); }, 0);
@@ -1617,6 +1615,18 @@
       var simItems = allRecords.filter(function(r) { return r.source === 'SIM'; });
       for (var i = 0; i < simItems.length; i++) {
         await fetch(BASE_URL + '/' + simItems[i].id + '.json', { method: 'DELETE' });
+      }
+      fetchRecords();
+    }
+
+    async function clearBadVoxRecords() {
+      if (userRole !== 'admin') return;
+      var badItems = allRecords.filter(function(r) {
+        var l = Number(r.liters);
+        return isNaN(l) || l <= 0 || l > 1000;
+      });
+      for (var i = 0; i < badItems.length; i++) {
+        await fetch(BASE_URL + '/' + encodeURIComponent(badItems[i].id) + '.json', { method: 'DELETE' });
       }
       fetchRecords();
     }
