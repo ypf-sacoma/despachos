@@ -632,7 +632,6 @@
       return formatDateObjISO(now);
     }
 
-    // Construye el timestamp exacto del despacho y lo ubica en la ventana de la jornada seleccionada
     function parseRecordTimestamp(rec) {
       var dObj = null;
 
@@ -1621,13 +1620,8 @@
 
     async function clearBadVoxRecords() {
       if (userRole !== 'admin') return;
-      var badItems = allRecords.filter(function(r) {
-        var l = Number(r.liters);
-        return isNaN(l) || l <= 0 || l > 1000;
-      });
-      for (var i = 0; i < badItems.length; i++) {
-        await fetch(BASE_URL + '/' + encodeURIComponent(badItems[i].id) + '.json', { method: 'DELETE' });
-      }
+      if (!confirm('¿Borrar todos los registros de VOX en Firebase para que la extensión los vuelva a subir limpios?')) return;
+      await fetch(DB_URL, { method: 'DELETE' });
       fetchRecords();
     }
 
